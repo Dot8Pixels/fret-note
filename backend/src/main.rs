@@ -4,6 +4,21 @@ use std::{fs, io::ErrorKind, sync::Mutex};
 static LOCK: Mutex<()> = Mutex::new(());
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/song.json");
 const ERROR: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
+#[test]
+fn reports_full_disk() {
+    assert_eq!(
+        storage_error(ErrorKind::StorageFull.into()),
+        StatusCode::INSUFFICIENT_STORAGE
+    );
+}
+fn storage_error(error: std::io::Error) -> StatusCode {
+    match error.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => StatusCode::INSUFFICIENT_STORAGE,
+        ErrorKind::PermissionDenied => StatusCode::FORBIDDEN,
+        ErrorKind::NotFound => StatusCode::NOT_FOUND,
+        _ => ERROR,
+    }
+}
 
 use axum::extract::Query;
 use std::{collections::HashMap, path::PathBuf};
@@ -24,13 +39,7 @@ fn path(id: &str) -> Result<PathBuf, StatusCode> {
     Ok(PathBuf::from(DIR).join(format!("{id}.json")))
 }
 fn read(id: &str) -> Result<Value, StatusCode> {
-    let bytes = fs::read(path(id)?).map_err(|e| {
-        if e.kind() == ErrorKind::NotFound {
-            StatusCode::NOT_FOUND
-        } else {
-            ERROR
-        }
-    })?;
+    let bytes = fs::read(path(id)?).map_err(storage_error)?;
     let data = serde_json::from_slice(&bytes).map_err(|_| ERROR)?;
     validate(&data)?;
     Ok(data)
@@ -41,7 +50,7 @@ async fn load(Query(q): Params) -> Reply {
         return read(id).map(Json);
     }
     let mut ids = vec!["legacy".to_string()];
-    for entry in fs::read_dir(DIR).map_err(|_| ERROR)? {
+    for entry in fs::read_dir(DIR).map_err(storage_error)? {
         let p = entry.map_err(|_| ERROR)?.path();
         if p.extension().is_some_and(|e| e == "json") {
             if let Some(id) = p
@@ -118,14 +127,17 @@ async fn save(Query(q): Params, Json(song): Json<Value>) -> Reply {
     };
     let dest = path(&id)?;
     let tmp = dest.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(&song).map_err(|_| ERROR)?).map_err(|_| ERROR)?;
-    fs::rename(tmp, dest).map_err(|_| ERROR)?;
+    let bytes = serde_json::to_vec_pretty(&song).map_err(|_| ERROR)?;
+    if let Err(error) = fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, dest)) {
+        let _ = fs::remove_file(tmp);
+        return Err(storage_error(error));
+    }
     Ok(Json(json!({"id":id})))
 }
 async fn remove(Query(q): Params) -> Result<StatusCode, StatusCode> {
     let _guard = LOCK.lock().map_err(|_| ERROR)?;
     let id = q.get("id").ok_or(StatusCode::BAD_REQUEST)?;
-    fs::remove_file(path(id)?).map_err(|_| ERROR)?;
+    fs::remove_file(path(id)?).map_err(storage_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
 #[tokio::main]

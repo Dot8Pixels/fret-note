@@ -14,7 +14,28 @@ test('clear one fret and shift whole columns independently',()=>{
  assert.equal(a.length,3)
 })
 
-import {newSong,measure} from './editor.mjs'
+import {newSong,measure,insertMeasure,splitMeasure} from './editor.mjs'
+test('split before the selected column, preserving groups and following bars',()=>{
+ const bars=[measure(),measure()]
+ bars[0].chord='C'
+ bars[0].cols[0][2]=3
+ bars[0].cols[2]=[12,null,0,'x',null,3]
+ bars[1].chord='G'
+ const [first,last]=structuredClone(bars)
+ splitMeasure(bars,0,0)
+ splitMeasure(bars,0,4)
+ assert.deepEqual(bars,[first,last])
+ splitMeasure(bars,0,2)
+ assert.deepEqual(bars,[{chord:'C',cols:first.cols.slice(0,2)},
+   {chord:'',cols:first.cols.slice(2)},last])
+})
+test('insert a blank bar between two existing chords without changing either',()=>{
+ const bars=['C','G'].map(chord=>({...measure(),chord}))
+ bars[1].cols[0][2]=7
+ const original=structuredClone(bars)
+ insertMeasure(bars,1)
+ assert.deepEqual(bars,[original[0],measure(),original[1]])
+})
 test('one empty four-position measure, expandable and independent',()=>{
  const {bars}=newSong()
  assert.equal(bars.length,1)

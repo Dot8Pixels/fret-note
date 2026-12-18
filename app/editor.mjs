@@ -1,3 +1,11 @@
+export function splitMeasure(bars,index,column){
+  const {cols}=bars[index]
+  if(column<=0||column>=cols.length)return
+  bars.splice(index+1,0,{chord:'',cols:cols.splice(column)})
+}
+export function insertMeasure(bars,index){
+  bars.splice(index,0,measure())
+}
 export const blank=()=>Array(6).fill(null)
 export function measure(){
   return {chord:'',cols:Array.from({length:4},blank)}

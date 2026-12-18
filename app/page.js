@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {newSong,measure,edit} from './editor.mjs'
+import {newSong,insertMeasure,splitMeasure,edit} from './editor.mjs'
 
 export default function Editor(){
  const [song,set]=useState(newSong), [pos,move]=useState([0,0,0])
@@ -13,7 +13,19 @@ export default function Editor(){
  const [rows,list]=useState([])
  const [baseline,remember]=useState(song)
  const dialog=useRef(null)
+ const chordFields=useRef([])
  const dirty=baseline!==song
+ useEffect(()=>{
+   function shortcut(e){
+     if(busy||question||dialog.current?.open||e.isComposing||e.altKey)return
+     if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return
+     e.preventDefault()
+     if(e.shiftKey)history(future,past)
+     else history(past,future)
+   }
+   window.addEventListener('keydown',shortcut,true)
+   return ()=>window.removeEventListener('keydown',shortcut,true)
+ })
  useEffect(()=>{
    if(!dirty)return
    function warn(e){e.preventDefault();e.returnValue=''}
@@ -27,8 +39,20 @@ export default function Editor(){
    modal.current.showModal()
    modal.current.querySelector('input')?.select()
  },[question])
- function requestChoice(message,action,initial){
-   return new Promise(resolve=>ask({message,action,initial,resolve}))
+ function requestChoice(message,action,initial,detail){
+   return new Promise(resolve=>ask({message,action,initial,detail,resolve}))
+ }
+ function failure(message,error){
+   const reasons={
+     403:'Access denied. Check permissions on the song folder.',
+     404:'The song or folder could not be found. Check the library or try Save as.',
+     413:'The song exceeds the server’s size limit.',
+     422:'Check the song title, fret numbers and measure data.',
+     507:'The song drive is full. Free up disk space and try again.'
+   }
+   const detail=reasons[error.status]||error.detail||'Check that the Rust server is running and the song folder is accessible, then try again.'
+   report(message)
+   return requestChoice(message,'OK',undefined,detail)
  }
  function finish(value){
    modal.current.close()
@@ -43,7 +67,7 @@ export default function Editor(){
  }
  async function request(key,options){
    const r=await fetch('/api/song'+(key?'?id='+encodeURIComponent(key):''),{cache:'no-store',...options})
-   if(!r.ok)throw Error()
+   if(!r.ok)throw Object.assign(new Error(),{status:r.status})
    if(r.status!==204)return r.json()
  }
  async function library(){
@@ -52,7 +76,7 @@ export default function Editor(){
      const data=await request()
      if(!Array.isArray(data))throw Error()
      list(data);dialog.current.showModal()
-   }catch{report('Cannot load library')}
+   }catch(error){await failure('Cannot load library',error)}
    finally{saving(false)}
  }
  async function openSong(key){
@@ -62,7 +86,7 @@ export default function Editor(){
      const data=await request(key)
      dialog.current.close()
      replaceSong(data,key)
-   }catch{await requestChoice('Cannot open song. Your edits are still here.','OK')}
+   }catch(error){await failure('Cannot open song',error)}
    finally{saving(false)}
  }
  async function remove(row){
@@ -72,23 +96,32 @@ export default function Editor(){
      await request(row.id,{method:'DELETE'})
      list(rows.filter(r=>r.id!==row.id))
      if(row.id===id){identify(null);remember(null);report('Unsaved changes')}
-   }catch{await requestChoice('Could not delete song.','OK')}
+   }catch(error){await failure('Cannot delete song',error)}
    finally{saving(false)}
  }
  useEffect(()=>{active.current?.focus({preventScroll:true});active.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[pos])
  const bars=song.bars, cols=bars[m].cols
- function change(fn,next){
+ function record(entry){
+   past.current.push(entry)
+   future.current=[]
+   pending.current=null
+ }
+ function change(fn,next,merge=false){
    const copy=structuredClone(song)
    fn(copy)
-   past.current.push([song,pos])
-   if(past.current.length>100)past.current.shift()
-   future.current=[]
+   if(!merge)record([song,pos])
    set(copy);report('Unsaved changes')
    pending.current=null
    if(next)move(next)
  }
- function history(from,to){
+ function history({current:from},{current:to}){
    if(!from.length)return
+   pending.current=null
+   if(typeof from.at(-1)==='boolean'){
+     to.push(auto)
+     toggle(from.pop())
+     return
+   }
    to.push([song,pos])
    const [back,where]=from.pop()
    set(back);move([...where]);pending.current=null;report(back===baseline?(id?'Saved':'New song'):'Unsaved changes')
@@ -98,28 +131,42 @@ export default function Editor(){
    if(busy)return
    const title=copy?await requestChoice('Save a copy','Save copy',song.title+' copy'):song.title
    if(title===null)return
-   if(!title.trim())return report('Title required')
+   if(!title.trim())return failure('Title required',{detail:'Enter a song title before saving.'})
    const data={...song,title:title.trim()}
-   saving(true);report('Saving?')
+   pending.current=null
+   saving(true);report('Saving…')
    try{
      const result=await request(copy?null:id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
      if(!result.id)throw Error()
+     // Carry a Save As name through adjacent edits until an actual title edit.
+     for(const stack of [past.current,future.current]){
+       for(let i=stack.length-1;i>=0;i--){
+         const entry=stack[i]
+         if(typeof entry==='boolean')continue
+         if(entry[0].title!==song.title)break
+         if(data.title!==song.title)entry[0]={...entry[0],title:data.title}
+       }
+     }
      identify(result.id);set(data);remember(data);report('Saved')
-   }catch{report('Save failed')}
+   }catch(error){await failure(copy?'Cannot save copy':'Save failed',error)}
    finally{saving(false)}
  }
- function add(){change(x=>x.bars.splice(m+1,0,measure()),[m+1,0,s])}
+ function add(index=m+1){change(x=>insertMeasure(x.bars,index),[index,0,s])}
  function column(action){
    change(x=>edit(x.bars[m].cols,c,s,action),[m,Math.max(0,Math.min(c,cols.length-(action==='remove'?2:0))),s])
+ }
+ function navigateChord(e,index){
+   if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||e.nativeEvent.isComposing)return
+   const next=chordFields.current[index+(e.shiftKey?-1:1)]
+   if(!next)return
+   e.preventDefault()
+   next.focus()
+   next.select()
  }
  function key(e){
    const k=e.key
    if(e.ctrlKey||e.metaKey){
      if(k.toLowerCase()==='s'){e.preventDefault();save();return}
-     if(k.toLowerCase()==='z'){
-       e.preventDefault()
-       return e.shiftKey?history(future,past):history(past,future)
-     }
      if(k!=='Delete')return
    }
    if(e.target.tagName==='INPUT')return
@@ -132,7 +179,10 @@ export default function Editor(){
    if(k==='Delete'&&(e.ctrlKey||e.metaKey))return column('remove')
    if(k==='Backspace'||k==='Delete'){
      const i=c-(k==='Backspace'?1:0)
-     if(i>=0&&i<cols.length)change(x=>edit(x.bars[m].cols,i,s,null),[m,i,s])
+     if(i>=0&&i<cols.length){
+       if(cols[i][s]===null)move([m,i,s])
+       else change(x=>edit(x.bars[m].cols,i,s,null),[m,i,s])
+     }
      return
    }
    if(k==='ArrowUp'||k==='ArrowDown')return move([m,c,Math.max(0,Math.min(5,s+(k==='ArrowDown'?1:-1)))])
@@ -144,7 +194,7 @@ export default function Editor(){
    const pair=p&&Date.now()-p.time<500&&Number(p.key+k)<=24
    const i=pair?p.index:c
    const value=pair?Number(p.key+k):k.toLowerCase()==='x'?'x':Number(k)
-   change(x=>edit(x.bars[m].cols,i,s,value),[m,i+Number(auto),s])
+   change(x=>edit(x.bars[m].cols,i,s,value),[m,i+Number(auto),s],pair)
    if(!pair&&/^[12]$/.test(k))pending.current={time:Date.now(),key:k,index:i}
  }
  return <main onPointerDown={()=>pending.current=null}>
@@ -168,6 +218,10 @@ export default function Editor(){
    finish(field?field.value.trim():true)
  }}>
  <strong id="question">{question.message}</strong>
+ {question.detail&&<div role="alert">
+   <p>{question.detail}</p>
+   {dirty&&<p>Your edits are still here. Keep this tab open until you save.</p>}
+ </div>}
  {question.initial!==undefined&&<label className="copyTitle">Song title
  <input name="copyTitle" defaultValue={question.initial} required pattern=".*\S.*" title="Enter a song title"/>
  </label>}
@@ -182,13 +236,23 @@ export default function Editor(){
  <button disabled={!past.current.length} onClick={()=>history(past,future)}>↶ Undo</button>
  <button disabled={!future.current.length} onClick={()=>history(future,past)}>↷ Redo</button>
  <button onClick={()=>column('insert')}>Insert column</button>
+ <button disabled={c===0||c>=cols.length} title="Start a new measure at the selected column"
+   onKeyDown={e=>e.stopPropagation()}
+   onClick={()=>change(x=>splitMeasure(x.bars,m,c),[m+1,0,s])}>Split measure</button>
  <button disabled={c===cols.length} onClick={()=>column('remove')}>Delete column</button>
- <label><input type="checkbox" checked={auto} onChange={()=>toggle(!auto)}/> Auto-advance</label>
- <button className="primary" onClick={add}>+ Add measure</button>
+ <label><input type="checkbox" checked={auto} onChange={()=>{record(auto);toggle(!auto)}}/> Auto-advance</label>
  </nav>
  <section>{bars.map((bar,b)=><article key={b} className={m===b?'selected':''}>
+ <button className="insertBar" title={`Add measure after ${b+1}`}
+   aria-label={`Add measure after ${b+1}`}
+   onKeyDown={e=>e.stopPropagation()} onClick={()=>add(b+1)}>
+   <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14">
+     <path d="M7 1.5V12.5M1.5 7H12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+   </svg>
+ </button>
  <aside>#{String(b+1).padStart(2,'0')}
- <input aria-label={'Chord '+(b+1)} placeholder="+ Chord" value={bar.chord} onChange={e=>change(x=>x.bars[b].chord=e.target.value)}/>
+ <input ref={node=>{chordFields.current[b]=node}} onKeyDown={e=>navigateChord(e,b)}
+   aria-label={'Chord '+(b+1)} placeholder="+ Chord" value={bar.chord} onChange={e=>change(x=>x.bars[b].chord=e.target.value)}/>
  {[-1,1].map(d=><button key={d} disabled={!bars[b+d]} aria-label={d<0?'Move earlier':'Move later'} onClick={()=>change(x=>x.bars.splice(b+d,0,...x.bars.splice(b,1)),[b+d,0,0])}>{d<0?'←':'→'}</button>)}
  <button aria-label="Delete measure" disabled={bars.length===1} onClick={()=>change(x=>x.bars.splice(b,1),[Math.min(b,bars.length-2),0,0])}>×</button></aside>
  <div className="scroll"><div className="staff">
