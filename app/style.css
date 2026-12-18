@@ -1,0 +1,35 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f6f5ef;color:#193c38;font:15px system-ui}
+main{max-width:1100px;margin:auto;padding:0 4%}
+header,aside,nav{display:flex;align-items:center;gap:10px}
+header{height:78px;border-bottom:1px solid #d7dcd5;margin-bottom:34px}
+strong{font: bold 26px Georgia}
+span{letter-spacing:2px;font-size:10px}
+small,label{margin-left:auto}
+button,input{font:inherit;color:inherit;border:none;background:none}
+button{cursor:pointer;padding:9px 13px;border-radius:8px;background:white;border:1px solid #dedfd7;font-weight:550;font-size:14px}
+button:hover{background:#e5eee8}
+button:disabled{opacity:.42;cursor:default}
+.primary,.primary:hover{background:#176555;color:white}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+input{padding:5px;accent-color:#176555;max-width:100%}
+.title{display:block;font: bold 42px Georgia;width:100%}
+nav{flex-wrap:wrap;margin:24px 0}
+section{display:flex;flex-wrap:wrap;gap:18px}
+article{background:white;border:1px solid #dddeda;border-radius:15px;max-width:100%;min-width:0;flex:auto;padding:16px;box-shadow:0 3px 6px #24342a06}
+.selected{border-color:#278271;box-shadow:0 0 0 2px #cee4db}
+aside{color:#71827f;font-size:13px;gap:3px;margin-bottom:12px}
+aside input{color:#136453;font:bold 20px Georgia;width:100px;margin-right:auto;min-width:0}
+aside button{padding:4px 7px;border:none;font-size:18px}
+.scroll{overflow-x:auto}
+.staff{min-width:max-content}
+.line{display:flex;align-items:center}
+b{font:14px monospace;color:#788582;width:24px}
+.line button{flex:1;min-width:37px;height:30px;border:0;padding:0;border-radius:0;background-image:linear-gradient(transparent 48%,#98a8a5 48% 52%,transparent 52%)}
+.line button:last-child{color:#a3b5af}
+em{background:white;font:bold 16px monospace;padding:0 3px;border-radius:4px}
+em:empty{padding:0}
+.stripe{background-color:#edf7f1}
+.line .cursor,.cursor em{background:#ffce70;color:#243d38;border-radius:6px;outline:none}
+footer{font-size:13px;color:#526763;padding:25px 0;line-height:2}
+@media(max-width:650px){span{display:none}.title{font-size:30px}label{margin:0}.line button{min-width:30px}}
