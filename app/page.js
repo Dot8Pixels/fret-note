@@ -8,16 +8,71 @@ export default function Editor(){
  const [busy,saving]=useState(false)
  const past=useRef([]), future=useRef([]), pending=useRef(null), active=useRef(null)
  const [m,c,s]=pos
- async function loadSaved(){
+
+ const [id,identify]=useState(null)
+ const [rows,list]=useState([])
+ const [baseline,remember]=useState(song)
+ const dialog=useRef(null)
+ const dirty=baseline!==song
+ useEffect(()=>{
+   if(!dirty)return
+   function warn(e){e.preventDefault();e.returnValue=''}
+   window.addEventListener('beforeunload',warn)
+   return ()=>window.removeEventListener('beforeunload',warn)
+ },[dirty])
+ const [question,ask]=useState(null)
+ const modal=useRef(null)
+ useEffect(()=>{
+   if(!question)return
+   modal.current.showModal()
+   modal.current.querySelector('input')?.select()
+ },[question])
+ function requestChoice(message,action,initial){
+   return new Promise(resolve=>ask({message,action,initial,resolve}))
+ }
+ function finish(value){
+   modal.current.close()
+   ask(null)
+   question.resolve(value)
+ }
+ function discard(){return !dirty||requestChoice('Discard unsaved changes?','Discard')}
+ function replaceSong(data,key){
+   set(data);remember(data);identify(key);move([0,0,0])
+   past.current=[];future.current=[];pending.current=null
+   report(key?'Saved':'New song')
+ }
+ async function request(key,options){
+   const r=await fetch('/api/song'+(key?'?id='+encodeURIComponent(key):''),{cache:'no-store',...options})
+   if(!r.ok)throw Error()
+   if(r.status!==204)return r.json()
+ }
+ async function library(){
    saving(true)
    try{
-     const r=await fetch('/api/song',{cache:'no-store'})
-     if(!r.ok) throw Error()
-     const data=await r.json()
-     if(!data)return report('No saved song')
-     change(x=>Object.assign(x,data),[0,0,0])
-     report('Saved')
-   }catch{report('Cannot open saved song')}
+     const data=await request()
+     if(!Array.isArray(data))throw Error()
+     list(data);dialog.current.showModal()
+   }catch{report('Cannot load library')}
+   finally{saving(false)}
+ }
+ async function openSong(key){
+   if(!await discard())return
+   saving(true)
+   try{
+     const data=await request(key)
+     dialog.current.close()
+     replaceSong(data,key)
+   }catch{await requestChoice('Cannot open song. Your edits are still here.','OK')}
+   finally{saving(false)}
+ }
+ async function remove(row){
+   if(!await requestChoice('Permanently delete “'+row.title+'” ('+row.id+')?','Delete'))return
+   saving(true)
+   try{
+     await request(row.id,{method:'DELETE'})
+     list(rows.filter(r=>r.id!==row.id))
+     if(row.id===id){identify(null);remember(null);report('Unsaved changes')}
+   }catch{await requestChoice('Could not delete song.','OK')}
    finally{saving(false)}
  }
  useEffect(()=>{active.current?.focus({preventScroll:true});active.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[pos])
@@ -36,15 +91,21 @@ export default function Editor(){
    if(!from.length)return
    to.push([song,pos])
    const [back,where]=from.pop()
-   set(back);move([...where]);pending.current=null;report('Unsaved changes')
+   set(back);move([...where]);pending.current=null;report(back===baseline?(id?'Saved':'New song'):'Unsaved changes')
  }
- async function save(){
+
+ async function save(copy=false){
    if(busy)return
-   saving(true);report('Saving…')
+   const title=copy?await requestChoice('Save a copy','Save copy',song.title+' copy'):song.title
+   if(title===null)return
+   if(!title.trim())return report('Title required')
+   const data={...song,title:title.trim()}
+   saving(true);report('Saving?')
    try{
-     const r=await fetch('/api/song',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(song)})
-     report(r.ok?'Saved':!song.title.trim()?'Title required':'Save failed')
-   }catch{report('API unavailable')}
+     const result=await request(copy?null:id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+     if(!result.id)throw Error()
+     identify(result.id);set(data);remember(data);report('Saved')
+   }catch{report('Save failed')}
    finally{saving(false)}
  }
  function add(){change(x=>x.bars.splice(m+1,0,measure()),[m+1,0,s])}
@@ -88,9 +149,32 @@ export default function Editor(){
  }
  return <main onPointerDown={()=>pending.current=null}>
  <header><strong>♫　Pluck</strong><span>FINGERSTYLE EDITOR</span><small role="status">{status}</small>
- <button disabled={busy} onClick={()=>change(x=>Object.assign(x,newSong()),[0,0,0])}>New song</button>
- <button disabled={busy} onClick={loadSaved}>Load saved</button>
- <button className="primary" disabled={busy} onClick={save}>Save song</button></header>
+ <button disabled={busy} onClick={async()=>{if(await discard())replaceSong(newSong(),null)}}>New song</button>
+ <button disabled={busy} onClick={library}>Open song</button>
+ <button disabled={busy} onClick={()=>save(true)}>Save as</button>
+ <button className="primary" disabled={busy} onClick={()=>save()}>Save song</button></header>
+ <dialog ref={dialog} aria-label="Song library">
+ <nav><strong>Song library</strong><button disabled={busy} onClick={()=>dialog.current.close()}>Close</button></nav>
+ {!rows.length&&<p>No saved songs yet.</p>}
+ {rows.map(row=><div className="entry" key={row.id}>
+ <button disabled={busy} onClick={()=>openSong(row.id)}>{row.title}{row.id===id?' ? Current':''}
+ <small>{row.artist||'Unknown artist'} ? {row.count} {row.count===1?'measure':'measures'} ? {row.id==='legacy'?'song':row.id}.json</small></button>
+ <button disabled={busy} onClick={()=>remove(row)}>Delete</button></div>)}
+ </dialog>
+ {question&&<dialog ref={modal} aria-labelledby="question" onCancel={e=>{e.preventDefault();finish(null)}}>
+ <form onSubmit={e=>{
+   e.preventDefault()
+   const field=e.currentTarget.elements.namedItem('copyTitle')
+   finish(field?field.value.trim():true)
+ }}>
+ <strong id="question">{question.message}</strong>
+ {question.initial!==undefined&&<label className="copyTitle">Song title
+ <input name="copyTitle" defaultValue={question.initial} required pattern=".*\S.*" title="Enter a song title"/>
+ </label>}
+ <nav>
+ {question.action!=='OK'&&<button type="button" onClick={()=>finish(null)}>Cancel</button>}
+ <button type="submit" className="primary">{question.action}</button>
+ </nav></form></dialog>}
  <fieldset disabled={busy} onKeyDown={key}>
  <input className="title" aria-label="Song title" value={song.title} placeholder="Song title" onChange={e=>change(x=>x.title=e.target.value)}/>
  <input aria-label="Artist" value={song.artist||''} placeholder="Artist" onChange={e=>change(x=>x.artist=e.target.value)}/>

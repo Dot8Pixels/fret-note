@@ -33,3 +33,16 @@ em:empty{padding:0}
 .line .cursor,.cursor em{background:#ffce70;color:#243d38;border-radius:6px;outline:none}
 footer{font-size:13px;color:#526763;padding:25px 0;line-height:2}
 @media(max-width:650px){span{display:none}.title{font-size:30px}label{margin:0}.line button{min-width:30px}}
+
+header{flex-wrap:wrap;height:auto;min-height:78px;padding:12px 0}
+dialog{width:min(540px,94vw);border:none;border-radius:16px;padding:24px;color:inherit}
+dialog::backdrop{background:#102c2866}
+dialog nav,.entry{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px;gap:12px}
+.entry{border-top:1px solid #ddd;padding-top:12px}
+.entry button:first-child{text-align:left;flex:1;overflow-wrap:anywhere;border:none}
+.entry small{display:block;font-weight:400;margin-top:6px;color:#526763}
+.entry button:last-child{color:#963c2c}
+.copyTitle{display:block;margin-top:20px}
+.copyTitle input{display:block;width:100%;border:1px solid #98a8a5;border-radius:6px;margin-top:6px;padding:10px}
+dialog form nav{margin:22px 0 0;justify-content:flex-end}
+dialog strong{overflow-wrap:anywhere}
