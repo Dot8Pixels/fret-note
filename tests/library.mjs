@@ -10,6 +10,7 @@ async function request(method,id,data){
   if(res.status!==204)return res.json()
 }
 const song={...newSong(),title:'Library test '+Date.now()}
+song.tuning[5]='D2'
 const created=new Set()
 try{
   for(let i=0;i<2;i++){

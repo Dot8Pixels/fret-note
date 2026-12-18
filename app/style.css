@@ -50,3 +50,12 @@ section{column-gap:32px;padding-right:32px}
 article{position:relative}
 .insertBar{position:absolute;left:calc(100% + 17px);top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:50%;border-color:#8eb9ad;color:#176555}
 .insertBar:hover,.insertBar:focus-visible{background:#176555;color:white}
+.tuning{margin:14px 5px 0;color:#176555;font-size:14px}
+.tuning summary{cursor:pointer;width:fit-content;font-weight:600}
+.tuning div{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:12px}
+.tuning label{margin:0;font-size:12px}
+.tuning select{display:block;margin-top:4px;padding:7px;background:white;border:1px solid #c7d6cf;border-radius:6px;color:#193c38;font:15px monospace}
+.line b{width:34px;color:#526763}
+.line button{position:relative;height:46px}
+.line small{position:absolute;bottom:1px;left:0;width:100%;font:600 11px/12px monospace;color:#176555}
+.line .cursor small{color:#513700}

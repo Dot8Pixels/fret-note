@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {newSong,insertMeasure,splitMeasure,edit} from './editor.mjs'
+import {newSong,insertMeasure,splitMeasure,edit,standard,pitches,tuningFor,noteName} from './editor.mjs'
 
 export default function Editor(){
  const [song,set]=useState(newSong), [pos,move]=useState([0,0,0])
@@ -101,6 +101,7 @@ export default function Editor(){
  }
  useEffect(()=>{active.current?.focus({preventScroll:true});active.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[pos])
  const bars=song.bars, cols=bars[m].cols
+ const tuning=tuningFor(song)
  function record(entry){
    past.current.push(entry)
    future.current=[]
@@ -132,7 +133,7 @@ export default function Editor(){
    const title=copy?await requestChoice('Save a copy','Save copy',song.title+' copy'):song.title
    if(title===null)return
    if(!title.trim())return failure('Title required',{detail:'Enter a song title before saving.'})
-   const data={...song,title:title.trim()}
+   const data={...song,tuning,title:title.trim()}
    pending.current=null
    saving(true);report('Saving…')
    try{
@@ -169,7 +170,7 @@ export default function Editor(){
      if(k.toLowerCase()==='s'){e.preventDefault();save();return}
      if(k!=='Delete')return
    }
-   if(e.target.tagName==='INPUT')return
+   if(e.target.tagName==='INPUT'||e.target.closest('.tuning'))return
    if(!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Insert|Backspace|Delete|[0-9xX ])$/.test(k))return
    e.preventDefault()
    const p=pending.current
@@ -232,6 +233,20 @@ export default function Editor(){
  <fieldset disabled={busy} onKeyDown={key}>
  <input className="title" aria-label="Song title" value={song.title} placeholder="Song title" onChange={e=>change(x=>x.title=e.target.value)}/>
  <input aria-label="Artist" value={song.artist||''} placeholder="Artist" onChange={e=>change(x=>x.artist=e.target.value)}/>
+ <details className="tuning">
+ <summary>Open strings · {tuning.join(' · ')}</summary>
+ <div>
+ {tuning.map((open,r)=><label key={r}>String {r+1}
+ <select value={open} onChange={e=>change(x=>{
+   x.tuning=[...tuning]
+   x.tuning[r]=e.target.value
+ })}>
+ {pitches.map(p=><option key={p}>{p}</option>)}
+ </select></label>)}
+ <button disabled={tuning.every((n,i)=>n===standard[i])}
+   onClick={()=>change(x=>x.tuning=[...standard])}>Reset to standard</button>
+ </div>
+ </details>
  <nav>
  <button disabled={!past.current.length} onClick={()=>history(past,future)}>↶ Undo</button>
  <button disabled={!future.current.length} onClick={()=>history(future,past)}>↷ Redo</button>
@@ -256,12 +271,13 @@ export default function Editor(){
  {[-1,1].map(d=><button key={d} disabled={!bars[b+d]} aria-label={d<0?'Move earlier':'Move later'} onClick={()=>change(x=>x.bars.splice(b+d,0,...x.bars.splice(b,1)),[b+d,0,0])}>{d<0?'←':'→'}</button>)}
  <button aria-label="Delete measure" disabled={bars.length===1} onClick={()=>change(x=>x.bars.splice(b,1),[Math.min(b,bars.length-2),0,0])}>×</button></aside>
  <div className="scroll"><div className="staff">
- {Array.from('eBGDAE',(name,r)=><div className="line" key={r}><b>{name}</b>
+ {tuning.map((name,r)=><div className="line" key={r}><b>{name}</b>
  {[...bar.cols,null].map((col,i)=>{
    const on=b===m&&c===i&&s===r
-   return <button key={i} aria-label={name+' column '+(i+1)+' '+(col?.[r]??'empty')} ref={on?active:null} tabIndex={on?0:-1}
+   const pitch=noteName(name,col?.[r])
+   return <button key={i} aria-label={`String ${r+1} ${name} column ${i+1} ${col?.[r]??'empty'} ${pitch}`.trim()} ref={on?active:null} tabIndex={on?0:-1}
    className={on?'cursor':b===m&&c===i?'stripe':''}
-   onClick={()=>move([b,i,r])}><em>{col?.[r]??(col?'':'+')}</em></button>
+   onClick={()=>move([b,i,r])}><em>{col?.[r]??(col?'':'+')}</em>{pitch&&<small>{pitch}</small>}</button>
  })}</div>)}</div></div></article>)}</section>
  <footer>Click a string to edit　 ·　 0–24 fret　 ·　 X mute　 ·　 Arrows move　 ·　 Delete clears one fret　 ·　 Enter adds a measure</footer>
  </fieldset></main>

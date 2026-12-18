@@ -1,6 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,edit} from './editor.mjs'
+import {blank,edit,standard,noteName,tuningFor} from './editor.mjs'
+test('pitch labels follow each open string and cross octave boundaries',()=>{
+ assert.deepEqual(tuningFor({}),standard)
+ assert.equal(noteName('E4',0),'E4')
+ assert.equal(noteName('E4',2),'F#4')
+ assert.equal(noteName('B3',1),'C4')
+ assert.equal(noteName('E2',24),'E4')
+ assert.equal(noteName('E2','x'),'')
+ assert.equal(noteName('E2',null),'')
+ const song=newSong()
+ song.tuning[5]='D2'
+ assert.equal(noteName(tuningFor(song)[5],3),'F2')
+ assert.equal(newSong().tuning[5],'E2')
+})
 test('clear one fret and shift whole columns independently',()=>{
  const a=[blank(),blank()]
  edit(a,0,0,12); edit(a,0,4,0); edit(a,1,2,'x')
