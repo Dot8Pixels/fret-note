@@ -1,4 +1,5 @@
 'use client'
+import Metronome from './Metronome'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {newSong,insertMeasure,splitMeasure,edit,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
 
@@ -11,6 +12,8 @@ function rememberLast(key){
 }
 
 export default function Editor(){
+ const [hideMetro,setHideMetro]=useState(true)
+ const metroLabel=hideMetro?'Show metronome':'Hide metronome'
  const [song,set]=useState(newSong), [pos,move]=useState([0,0,0])
  const [status,report]=useState('New song'), [auto,toggle]=useState(true)
  const [busy,saving]=useState(true)
@@ -47,7 +50,7 @@ export default function Editor(){
  },[])
  useEffect(()=>{
    function shortcut(e){
-     if(busy||question||dialog.current?.open||e.isComposing||e.altKey)return
+     if(busy||question||dialog.current?.open||e.isComposing||e.altKey||e.target.closest?.('.metronome'))return
      if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return
      e.preventDefault()
      if(e.shiftKey)history(future,past)
@@ -249,12 +252,20 @@ export default function Editor(){
    if(!pair&&/^[12]$/.test(k))pending.current={time:Date.now(),key:k,index:i}
  }
  return <main onPointerDown={()=>pending.current=null}>
- <header><strong>♫　FretNote</strong><span>FINGERSTYLE EDITOR</span><small role="status">{status}</small>
+ <header><strong>♫　FretNote</strong>
+ <button className="metroToggle" aria-controls="metro-panel" aria-expanded={!hideMetro}
+   aria-label={metroLabel} title={metroLabel} onClick={()=>setHideMetro(hidden=>!hidden)}>
+   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+     <path d="M14 5.5 13.4 3h-4L4 21h15l-2.4-8M6 17h11M11 17l9-13M15 8l3 2"/>
+   </svg>
+ </button>
+ <span>FINGERSTYLE EDITOR</span><small role="status">{status}</small>
  <button disabled={locked} onClick={async()=>{if(await discard())replaceSong(newSong(),null)}}>New song</button>
  <button disabled={locked} onClick={library}>Open song</button>
  <button disabled={locked} onClick={()=>save(true)}>Save as</button>
  <label className="autosave" title="Save after 1.5 seconds without edits"><input type="checkbox" disabled={busy} checked={autosave} onChange={e=>setAutosave(e.target.checked)}/> Auto-save</label>
  <button className="primary" disabled={locked} onClick={()=>save()}>Save song</button></header>
+ <div id="metro-panel" hidden={hideMetro}><Metronome/></div>
  <dialog ref={dialog} aria-label="Song library" onClose={()=>setLibraryOpen(false)}>
  <nav><strong>Song library</strong><button disabled={busy} onClick={()=>dialog.current.close()}>Close</button></nav>
  {!rows.length&&<p>No saved songs yet.</p>}

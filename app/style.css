@@ -1,3 +1,11 @@
+.metronome{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-15px 0 20px;padding:12px;background:#e6eee7;border-radius:12px;font-size:14px}
+.metronome strong{font:600 14px system-ui;margin-right:6px}
+.metronome label{display:flex;align-items:center;gap:6px;margin:0;font-variant-numeric:tabular-nums}
+.metronome input{width:105px;padding:0}
+.metronome label:last-of-type{margin-left:auto}
+.metronome button{padding:7px 11px}
+.metronome .primary{width:64px}
+.metronome [role=alert]{color:#92321a}
 .autosave{margin:0;font-size:14px;white-space:nowrap}
 .songHeading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .songHeading .title{flex:1;min-width:150px}
@@ -63,3 +71,21 @@ article{position:relative}
 .line button{position:relative;height:46px}
 .line small{position:absolute;bottom:1px;left:0;width:100%;font:600 11px/12px monospace;color:#176555}
 .line .cursor small{color:#513700}
+.metroToggle{display:grid;place-items:center;width:38px;height:38px;padding:0;border-radius:50%;color:#176555}
+.metroToggle[aria-expanded="true"]{background:#176555;color:white}
+.metronome{display:block;accent-color:var(--beat)}
+.metronome input{accent-color:var(--beat)}
+.transport,.rhythm,.beatRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.metronome .primary{background:var(--beat)}
+.beatRow{margin:12px 0;gap:5px}
+.beatRow button{flex:1;min-width:38px;display:grid;justify-items:center;gap:3px;font-size:19px;padding:5px;color:var(--beat)}
+.beatRow i{font: bold 12px/9px system-ui;letter-spacing:1px}
+.beatRow [data-level="3"]{border-color:var(--beat)}
+.beatRow [data-level="0"]{border-style:dashed;background:transparent;color:#63716d}
+.beatRow [aria-current="step"]{background:var(--beat);color:white}
+.beatRow [data-flash="true"]{box-shadow:inset 0 0 0 3px #ffce70}
+.metronome summary{cursor:pointer;font-weight:600;width:fit-content}
+.rhythm{align-items:end;margin-top:14px;gap:12px}
+.metronome .rhythm label{display:grid;gap:5px;margin:0;font-size:13px}
+.rhythm select{padding:7px;color:inherit;background:white;border:1px solid #cad6cd;border-radius:6px}
+.metronome p{font-size:13px;margin-bottom:0}
