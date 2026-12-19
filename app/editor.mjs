@@ -54,10 +54,28 @@ export function noteName(open,fret,key){
   const name=key?.major===6&&pc===5?'E#':(key?.flat?flats:names)[pc]
   return name+(1+Math.floor(pitch/12))
 }
+export function lyricsFor(bar){
+  const values=Array.isArray(bar.lyrics)?bar.lyrics:[bar.lyrics]
+  return bar.cols.map((_,i)=>values[i]??'')
+}
+export function editBar(bar,index,string,value){
+  const lyrics=lyricsFor(bar)
+  if(value==='insert')lyrics.splice(index,0,'')
+  if(value==='remove')lyrics.splice(index,1)
+  edit(bar.cols,index,string,value)
+  if(bar.lyrics!==undefined)bar.lyrics=bar.cols.map((_,i)=>lyrics[i]??'')
+}
 export function splitMeasure(bars,index,column){
   const {cols}=bars[index]
   if(column<=0||column>=cols.length)return
-  bars.splice(index+1,0,{chord:'',cols:cols.splice(column)})
+  const right={chord:''}
+  if(bars[index].lyrics!==undefined){
+    const lyrics=lyricsFor(bars[index])
+    right.lyrics=lyrics.splice(column)
+    bars[index].lyrics=lyrics
+  }
+  right.cols=cols.splice(column)
+  bars.splice(index+1,0,right)
 }
 export function insertMeasure(bars,index){
   bars.splice(index,0,measure())

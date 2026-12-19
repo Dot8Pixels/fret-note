@@ -1,7 +1,7 @@
 'use client'
 import Metronome from './Metronome'
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {newSong,insertMeasure,splitMeasure,edit,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
+import {newSong,insertMeasure,splitMeasure,editBar,lyricsFor,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
 
 const lastSongKey='pluck.lastSong'
 function rememberLast(key){
@@ -29,6 +29,7 @@ export default function Editor(){
  const [baseline,remember]=useState(song)
  const dialog=useRef(null)
  const chordFields=useRef([])
+ const lyricFields=useRef([])
  const dirty=baseline!==song
  useEffect(()=>{
    if(!busy||dirty)return
@@ -140,6 +141,8 @@ export default function Editor(){
  }
  useEffect(()=>{active.current?.focus({preventScroll:true});active.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[pos])
  const bars=song.bars, cols=bars[m].cols
+ const lyricOffsets=[0]
+ for(const bar of bars)lyricOffsets.push(lyricOffsets.at(-1)+bar.cols.length)
  const tuning=tuningFor(song)
  const estimated=useMemo(()=>detectKey(bars,tuning),[bars,tuning])
  const displayNote=(open,fret)=>noteName(open,fret,estimated).replace('#','♯').replace('b','♭')
@@ -207,11 +210,11 @@ export default function Editor(){
  }
  function add(index=m+1){change(x=>insertMeasure(x.bars,index),[index,0,s])}
  function column(action){
-   change(x=>edit(x.bars[m].cols,c,s,action),[m,Math.max(0,Math.min(c,cols.length-(action==='remove'?2:0))),s])
+   change(x=>editBar(x.bars[m],c,s,action),[m,Math.max(0,Math.min(c,cols.length-(action==='remove'?2:0))),s])
  }
- function navigateChord(e,index){
+ function navigateField(e,index,fields){
    if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||e.nativeEvent.isComposing)return
-   const next=chordFields.current[index+(e.shiftKey?-1:1)]
+   const next=fields.current[index+(e.shiftKey?-1:1)]
    if(!next)return
    e.preventDefault()
    next.focus()
@@ -223,7 +226,7 @@ export default function Editor(){
      if(k.toLowerCase()==='s'){e.preventDefault();save();return}
      if(k!=='Delete')return
    }
-   if(e.target.tagName==='INPUT'||e.target.closest('.tuning'))return
+   if(e.target.matches('input,textarea')||e.target.closest('.tuning'))return
    if(!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Insert|Backspace|Delete|[0-9xX ])$/.test(k))return
    e.preventDefault()
    const p=pending.current
@@ -235,20 +238,20 @@ export default function Editor(){
      const i=c-(k==='Backspace'?1:0)
      if(i>=0&&i<cols.length){
        if(cols[i][s]===null)move([m,i,s])
-       else change(x=>edit(x.bars[m].cols,i,s,null),[m,i,s])
+       else change(x=>editBar(x.bars[m],i,s,null),[m,i,s])
      }
      return
    }
    if(k==='ArrowUp'||k==='ArrowDown')return move([m,c,Math.max(0,Math.min(5,s+(k==='ArrowDown'?1:-1)))])
    if(k==='ArrowLeft')return move(c?[m,c-1,s]:m?[m-1,bars[m-1].cols.length-1,s]:[m,0,s])
    if(k==='ArrowRight'||k===' '){
-     if(c===cols.length)return change(x=>edit(x.bars[m].cols,c,s,null),[m,c+1,s])
+     if(c===cols.length)return change(x=>editBar(x.bars[m],c,s,null),[m,c+1,s])
      return move([m,c+1,s])
    }
    const pair=p&&Date.now()-p.time<500&&Number(p.key+k)<=24
    const i=pair?p.index:c
    const value=pair?Number(p.key+k):k.toLowerCase()==='x'?'x':Number(k)
-   change(x=>edit(x.bars[m].cols,i,s,value),[m,i+Number(auto),s],pair)
+   change(x=>editBar(x.bars[m],i,s,value),[m,i+Number(auto),s],pair)
    if(!pair&&/^[12]$/.test(k))pending.current={time:Date.now(),key:k,index:i}
  }
  return <main onPointerDown={()=>pending.current=null}>
@@ -331,11 +334,11 @@ export default function Editor(){
    </svg>
  </button>
  <aside>#{String(b+1).padStart(2,'0')}
- <input ref={node=>{chordFields.current[b]=node}} onKeyDown={e=>navigateChord(e,b)}
+ <input ref={node=>{chordFields.current[b]=node}} onKeyDown={e=>navigateField(e,b,chordFields)}
    aria-label={'Chord '+(b+1)} placeholder="+ Chord" value={bar.chord} onChange={e=>change(x=>x.bars[b].chord=e.target.value)}/>
  {[-1,1].map(d=><button key={d} disabled={!bars[b+d]} aria-label={d<0?'Move earlier':'Move later'} onClick={()=>change(x=>x.bars.splice(b+d,0,...x.bars.splice(b,1)),[b+d,0,0])}>{d<0?'←':'→'}</button>)}
  <button aria-label="Delete measure" disabled={bars.length===1} onClick={()=>change(x=>x.bars.splice(b,1),[Math.min(b,bars.length-2),0,0])}>×</button></aside>
- <div className="scroll"><div className="staff">
+ <div className="scroll"><div className="staff" style={{gridTemplateColumns:`34px repeat(${bar.cols.length}, minmax(56px,1fr)) 36px`}}>
  {tuning.map((name,r)=><div className="line" key={r}><b>{displayNote(name,0)}</b>
  {[...bar.cols,null].map((col,i)=>{
    const on=b===m&&c===i&&s===r
@@ -343,7 +346,20 @@ export default function Editor(){
    return <button key={i} aria-label={`String ${r+1} ${name} column ${i+1} ${col?.[r]??'empty'} ${pitch}`.trim()} ref={on?active:null} tabIndex={on?0:-1}
    className={on?'cursor':b===m&&c===i?'stripe':''}
    onClick={()=>move([b,i,r])}><em>{col?.[r]??(col?'':'+')}</em>{pitch&&<small>{pitch}</small>}</button>
- })}</div>)}</div></div></article>)}</section>
+ })}</div>)}
+ <b aria-label="Lyrics">♪</b>
+ {lyricsFor(bar).map((text,i)=>{
+   const index=lyricOffsets[b]+i
+   return <textarea key={i} className="lyrics" rows={1} placeholder="…" aria-label={`Lyrics for measure ${b+1}, note ${i+1}`}
+     ref={node=>{lyricFields.current[index]=node}} onKeyDown={e=>navigateField(e,index,lyricFields)}
+     value={text} onChange={e=>change(x=>{
+       const target=x.bars[b]
+       target.lyrics=lyricsFor(target)
+       target.lyrics[i]=e.target.value
+     })}/>
+ })}
+ </div></div>
+ </article>)}</section>
  <footer>Click a string to edit　 ·　 0–24 fret　 ·　 X mute　 ·　 Arrows move　 ·　 Delete clears one fret　 ·　 Enter adds a measure</footer>
  </fieldset></main>
 }

@@ -46,10 +46,20 @@ test('clear one fret and shift whole columns independently',()=>{
  assert.equal(a.length,3)
 })
 
-import {newSong,measure,insertMeasure,splitMeasure} from './editor.mjs'
+import {newSong,measure,insertMeasure,splitMeasure,editBar,lyricsFor} from './editor.mjs'
+test('lyrics stay aligned through edits, insertion, removal and splitting',()=>{
+ const bars=[{...measure(),lyrics:['one','สอง','three','four']}]
+ editBar(bars[0],1,2,5)
+ editBar(bars[0],1,0,'insert')
+ assert.deepEqual(lyricsFor(bars[0]),['one','','สอง','three','four'])
+ editBar(bars[0],0,0,'remove')
+ splitMeasure(bars,0,2)
+ assert.deepEqual(bars.map(lyricsFor),[['','สอง'],['three','four']])
+})
 test('split before the selected column, preserving groups and following bars',()=>{
  const bars=[measure(),measure()]
  bars[0].chord='C'
+ bars[0].lyrics='First line'
  bars[0].cols[0][2]=3
  bars[0].cols[2]=[12,null,0,'x',null,3]
  bars[1].chord='G'
@@ -58,8 +68,8 @@ test('split before the selected column, preserving groups and following bars',()
  splitMeasure(bars,0,4)
  assert.deepEqual(bars,[first,last])
  splitMeasure(bars,0,2)
- assert.deepEqual(bars,[{chord:'C',cols:first.cols.slice(0,2)},
-   {chord:'',cols:first.cols.slice(2)},last])
+ assert.deepEqual(bars,[{chord:'C',lyrics:['First line',''],cols:first.cols.slice(0,2)},
+   {chord:'',lyrics:['',''],cols:first.cols.slice(2)},last])
 })
 test('insert a blank bar between two existing chords without changing either',()=>{
  const bars=['C','G'].map(chord=>({...measure(),chord}))

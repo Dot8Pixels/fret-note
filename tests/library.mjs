@@ -11,6 +11,7 @@ async function request(method,id,data){
 }
 const song={...newSong(),title:'Library test '+Date.now()}
 song.tuning[5]='D2'
+song.bars[0].lyrics=['ทด','สอบ','Second','line']
 const created=new Set()
 try{
   for(let i=0;i<2;i++){
