@@ -249,7 +249,7 @@ export default function Editor(){
    if(!pair&&/^[12]$/.test(k))pending.current={time:Date.now(),key:k,index:i}
  }
  return <main onPointerDown={()=>pending.current=null}>
- <header><strong>♫　Pluck</strong><span>FINGERSTYLE EDITOR</span><small role="status">{status}</small>
+ <header><strong>♫　FretNote</strong><span>FINGERSTYLE EDITOR</span><small role="status">{status}</small>
  <button disabled={locked} onClick={async()=>{if(await discard())replaceSong(newSong(),null)}}>New song</button>
  <button disabled={locked} onClick={library}>Open song</button>
  <button disabled={locked} onClick={()=>save(true)}>Save as</button>
