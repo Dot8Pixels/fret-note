@@ -25,7 +25,7 @@ process.on('SIGINT', () => stop(0))
 async function ready(endpoint) {
   let response
   try {
-    response = await fetch(endpoint, {signal:AbortSignal.timeout(15000)})
+    response = await fetch(endpoint, {signal:AbortSignal.timeout(endpoint===url?120000:15000)})
   } catch (error) {
     if (error.cause?.code === 'ECONNREFUSED') return false
     throw error

@@ -5,10 +5,54 @@ export function tuningFor(song){
   const t=song.tuning
   return Array.isArray(t)&&t.length===6&&t.every(n=>pitches.includes(n))?t:standard
 }
-export function noteName(open,fret){
+const flats=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B']
+// Krumhansl-Kessler profiles, ordered chromatically from the tonic.
+// https://rnhart.net/articles/key-finding/
+const profiles=[
+  [6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],
+  [6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17]
+]
+function normalize(values){
+  const mean=values.reduce((a,b)=>a+b,0)/12
+  const centered=values.map(n=>n-mean)
+  const norm=Math.hypot(...centered)||1
+  return centered.map(n=>n/norm)
+}
+const candidates=profiles.flatMap((profile,minor)=>{
+  const weights=normalize(profile)
+  return names.map((_,root)=>{
+    const major=(root+(minor?3:0))%12
+    const flat=[1,3,5,8,10].includes(major)
+    const spelling=flat?flats:names
+    const label=spelling[major]+' Major / '+spelling[(major+9)%12]+' Minor'
+    return {label,flat,major,
+      weights:weights.map((_,i)=>weights[(i-root+12)%12])}
+  })
+})
+export function detectKey(bars,tuning){
+  const offsets=tuning.map(open=>pitches.indexOf(open))
+  const counts=Array(12).fill(0)
+  for(const bar of bars)for(const col of bar.cols){
+    col.forEach((fret,i)=>{
+      if(Number.isInteger(fret))counts[(offsets[i]+fret)%12]++
+    })
+  }
+  if(counts.filter(Boolean).length<3)return null
+  const notes=normalize(counts)
+  const ranked=candidates.map(key=>({
+    key,score:key.weights.reduce((sum,w,i)=>sum+w*notes[i],0)
+  })).sort((a,b)=>b.score-a.score)
+  // Relative keys agree on the signature, so compare against a different pair.
+  const best=ranked[0]
+  const next=ranked.find(entry=>entry.key.major!==best.key.major)
+  return best.score>=0.45&&best.score-next.score>=0.05?best.key:null
+}
+export function noteName(open,fret,key){
   if(!Number.isInteger(fret))return ''
   const pitch=pitches.indexOf(open)+fret
-  return names[pitch%12]+(1+Math.floor(pitch/12))
+  const pc=pitch%12
+  const name=key?.major===6&&pc===5?'E#':(key?.flat?flats:names)[pc]
+  return name+(1+Math.floor(pitch/12))
 }
 export function splitMeasure(bars,index,column){
   const {cols}=bars[index]

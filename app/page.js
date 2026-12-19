@@ -1,11 +1,19 @@
 'use client'
-import {useEffect,useRef,useState} from 'react'
-import {newSong,insertMeasure,splitMeasure,edit,standard,pitches,tuningFor,noteName} from './editor.mjs'
+import {useEffect,useMemo,useRef,useState} from 'react'
+import {newSong,insertMeasure,splitMeasure,edit,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
+
+const lastSongKey='pluck.lastSong'
+function rememberLast(key){
+ try{
+   if(key)localStorage.setItem(lastSongKey,key)
+   else localStorage.removeItem(lastSongKey)
+ }catch{ /* Storage may be unavailable in private browsing. */ }
+}
 
 export default function Editor(){
  const [song,set]=useState(newSong), [pos,move]=useState([0,0,0])
  const [status,report]=useState('New song'), [auto,toggle]=useState(true)
- const [busy,saving]=useState(false)
+ const [busy,saving]=useState(true)
  const past=useRef([]), future=useRef([]), pending=useRef(null), active=useRef(null)
  const [m,c,s]=pos
 
@@ -15,6 +23,24 @@ export default function Editor(){
  const dialog=useRef(null)
  const chordFields=useRef([])
  const dirty=baseline!==song
+ useEffect(()=>{
+   if(!busy||dirty)return
+   let key
+   try{key=localStorage.getItem(lastSongKey)}catch{}
+   if(!key){saving(false);move([0,0,0]);return}
+   const controller=new AbortController()
+   report('Opening last song…')
+   request(key,{signal:controller.signal}).then(data=>{
+     if(!controller.signal.aborted)replaceSong(data,key)
+   }).catch(error=>{
+     if(controller.signal.aborted)return
+     if(error.status===404)rememberLast(null)
+     failure('Cannot reopen last song',error)
+   }).finally(()=>{
+     if(!controller.signal.aborted)saving(false)
+   })
+   return ()=>controller.abort()
+ },[])
  useEffect(()=>{
    function shortcut(e){
      if(busy||question||dialog.current?.open||e.isComposing||e.altKey)return
@@ -61,6 +87,7 @@ export default function Editor(){
  }
  function discard(){return !dirty||requestChoice('Discard unsaved changes?','Discard')}
  function replaceSong(data,key){
+   rememberLast(key)
    set(data);remember(data);identify(key);move([0,0,0])
    past.current=[];future.current=[];pending.current=null
    report(key?'Saved':'New song')
@@ -95,13 +122,15 @@ export default function Editor(){
    try{
      await request(row.id,{method:'DELETE'})
      list(rows.filter(r=>r.id!==row.id))
-     if(row.id===id){identify(null);remember(null);report('Unsaved changes')}
+     if(row.id===id){rememberLast(null);identify(null);remember(null);report('Unsaved changes')}
    }catch(error){await failure('Cannot delete song',error)}
    finally{saving(false)}
  }
  useEffect(()=>{active.current?.focus({preventScroll:true});active.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[pos])
  const bars=song.bars, cols=bars[m].cols
  const tuning=tuningFor(song)
+ const estimated=useMemo(()=>detectKey(bars,tuning),[bars,tuning])
+ const displayNote=(open,fret)=>noteName(open,fret,estimated).replace('#','♯').replace('b','♭')
  function record(entry){
    past.current.push(entry)
    future.current=[]
@@ -148,6 +177,7 @@ export default function Editor(){
          if(data.title!==song.title)entry[0]={...entry[0],title:data.title}
        }
      }
+     rememberLast(result.id)
      identify(result.id);set(data);remember(data);report('Saved')
    }catch(error){await failure(copy?'Cannot save copy':'Save failed',error)}
    finally{saving(false)}
@@ -231,17 +261,20 @@ export default function Editor(){
  <button type="submit" className="primary">{question.action}</button>
  </nav></form></dialog>}
  <fieldset disabled={busy} onKeyDown={key}>
+ <div className="songHeading">
  <input className="title" aria-label="Song title" value={song.title} placeholder="Song title" onChange={e=>change(x=>x.title=e.target.value)}/>
+ <output title="Estimated major key and relative minor. A dash means the key signature is uncertain.">Key: {estimated?.label.replaceAll('#','♯').replaceAll('b','♭')??'—'}</output>
+ </div>
  <input aria-label="Artist" value={song.artist||''} placeholder="Artist" onChange={e=>change(x=>x.artist=e.target.value)}/>
  <details className="tuning">
- <summary>Open strings · {tuning.join(' · ')}</summary>
+ <summary>Open strings · {tuning.map(open=>displayNote(open,0)).join(' · ')}</summary>
  <div>
  {tuning.map((open,r)=><label key={r}>String {r+1}
  <select value={open} onChange={e=>change(x=>{
    x.tuning=[...tuning]
    x.tuning[r]=e.target.value
  })}>
- {pitches.map(p=><option key={p}>{p}</option>)}
+ {pitches.map(p=><option key={p} value={p}>{displayNote(p,0)}</option>)}
  </select></label>)}
  <button disabled={tuning.every((n,i)=>n===standard[i])}
    onClick={()=>change(x=>x.tuning=[...standard])}>Reset to standard</button>
@@ -271,10 +304,10 @@ export default function Editor(){
  {[-1,1].map(d=><button key={d} disabled={!bars[b+d]} aria-label={d<0?'Move earlier':'Move later'} onClick={()=>change(x=>x.bars.splice(b+d,0,...x.bars.splice(b,1)),[b+d,0,0])}>{d<0?'←':'→'}</button>)}
  <button aria-label="Delete measure" disabled={bars.length===1} onClick={()=>change(x=>x.bars.splice(b,1),[Math.min(b,bars.length-2),0,0])}>×</button></aside>
  <div className="scroll"><div className="staff">
- {tuning.map((name,r)=><div className="line" key={r}><b>{name}</b>
+ {tuning.map((name,r)=><div className="line" key={r}><b>{displayNote(name,0)}</b>
  {[...bar.cols,null].map((col,i)=>{
    const on=b===m&&c===i&&s===r
-   const pitch=noteName(name,col?.[r])
+   const pitch=displayNote(name,col?.[r])
    return <button key={i} aria-label={`String ${r+1} ${name} column ${i+1} ${col?.[r]??'empty'} ${pitch}`.trim()} ref={on?active:null} tabIndex={on?0:-1}
    className={on?'cursor':b===m&&c===i?'stripe':''}
    onClick={()=>move([b,i,r])}><em>{col?.[r]??(col?'':'+')}</em>{pitch&&<small>{pitch}</small>}</button>

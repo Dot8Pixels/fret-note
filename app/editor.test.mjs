@@ -1,3 +1,22 @@
+import {detectKey} from './editor.mjs'
+test('live key detection follows major and minor triads in all transpositions',()=>{
+ const tuning=['C4',...standard.slice(1)]
+ const analyze=frets=>detectKey([{chord:'C',cols:frets.map(f=>[f,null,null,null,null,'x'])}],tuning)
+ assert.equal(analyze([0,7]),null)
+ assert.equal(analyze([0,2,4,5,7,9,11])?.label,'C Major / A Minor')
+ const pairs=['C Major / A Minor','Db Major / Bb Minor','D Major / B Minor',
+   'Eb Major / C Minor','E Major / C# Minor','F Major / D Minor',
+   'F# Major / D# Minor','G Major / E Minor','Ab Major / F Minor',
+   'A Major / F# Minor','Bb Major / G Minor','B Major / G# Minor']
+ for(let i=0;i<12;i++){
+   for(const third of [4,3]){
+     const key=analyze([i,i+third,i+7])
+     assert.equal(key?.label,pairs[(i+(third===3?3:0))%12])
+   }
+ }
+ assert.equal(noteName('E4',6,analyze([5,9,12])),'Bb4')
+ assert.equal(noteName('E4',6,analyze([11,15,18])),'A#4')
+})
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {blank,edit,standard,noteName,tuningFor} from './editor.mjs'
