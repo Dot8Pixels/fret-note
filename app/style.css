@@ -60,7 +60,12 @@ dialog nav,.entry{display:flex;justify-content:space-between;align-items:center;
 dialog form nav{margin:22px 0 0;justify-content:flex-end}
 dialog strong{overflow-wrap:anywhere}
 section{column-gap:32px;padding-right:32px}
-article{position:relative}
+section{margin-top:20px}
+article{position:relative;cursor:pointer}
+article:not(.selected):hover{border-color:#8eb9ad}
+.measureTools{contain:inline-size;margin:12px 0 0;padding:8px;gap:6px;background:#edf6f1;border-radius:9px;cursor:default}
+.measureTools button{font-size:13px;padding:7px 9px}
+.measureTools label{font-size:13px;white-space:nowrap;cursor:pointer}
 .insertBar{position:absolute;left:calc(100% + 17px);top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:50%;border-color:#8eb9ad;color:#176555}
 .insertBar:hover,.insertBar:focus-visible{background:#176555;color:white}
 .tuning{margin:14px 5px 0;color:#176555;font-size:14px}

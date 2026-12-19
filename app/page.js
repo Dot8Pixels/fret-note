@@ -139,7 +139,18 @@ export default function Editor(){
    }catch(error){await failure('Cannot delete song',error)}
    finally{saving(false)}
  }
- useEffect(()=>{active.current?.focus({preventScroll:true});active.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[pos])
+ const fieldPosition=useRef(null)
+ function selectField(bar,column){
+   const next=[bar,column,s]
+   fieldPosition.current=next
+   pending.current=null
+   move(next)
+ }
+ useEffect(()=>{
+   if(fieldPosition.current===pos)return
+   active.current?.focus({preventScroll:true})
+   active.current?.scrollIntoView({block:'nearest',inline:'nearest'})
+ },[pos])
  const bars=song.bars, cols=bars[m].cols
  const lyricOffsets=[0]
  for(const bar of bars)lyricOffsets.push(lyricOffsets.at(-1)+bar.cols.length)
@@ -226,7 +237,7 @@ export default function Editor(){
      if(k.toLowerCase()==='s'){e.preventDefault();save();return}
      if(k!=='Delete')return
    }
-   if(e.target.matches('input,textarea')||e.target.closest('.tuning'))return
+   if(e.target.matches('input,textarea')||e.target.closest('.tuning,.measureTools'))return
    if(!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Insert|Backspace|Delete|[0-9xX ])$/.test(k))return
    e.preventDefault()
    const p=pending.current
@@ -298,7 +309,7 @@ export default function Editor(){
  <fieldset disabled={busy} onKeyDown={key}>
  <div className="songHeading">
  <input className="title" aria-label="Song title" value={song.title} placeholder="Song title" onChange={e=>change(x=>x.title=e.target.value)}/>
- <output title="Estimated major key and relative minor. A dash means the key signature is uncertain.">Key: {estimated?.label.replaceAll('#','♯').replaceAll('b','♭')??'—'}</output>
+ <output title="Estimated from notes, chords and chord progressions. A dash means the key signature is uncertain.">Key: {estimated?.label.replaceAll('#','♯').replaceAll('b','♭')??'—'}</output>
  </div>
  <input aria-label="Artist" value={song.artist||''} placeholder="Artist" onChange={e=>change(x=>x.artist=e.target.value)}/>
  <details className="tuning">
@@ -315,17 +326,13 @@ export default function Editor(){
    onClick={()=>change(x=>x.tuning=[...standard])}>Reset to standard</button>
  </div>
  </details>
- <nav>
- <button disabled={!past.current.length} onClick={()=>history(past,future)}>↶ Undo</button>
- <button disabled={!future.current.length} onClick={()=>history(future,past)}>↷ Redo</button>
- <button onClick={()=>column('insert')}>Insert column</button>
- <button disabled={c===0||c>=cols.length} title="Start a new measure at the selected column"
-   onKeyDown={e=>e.stopPropagation()}
-   onClick={()=>change(x=>splitMeasure(x.bars,m,c),[m+1,0,s])}>Split measure</button>
- <button disabled={c===cols.length} onClick={()=>column('remove')}>Delete column</button>
- <label><input type="checkbox" checked={auto} onChange={()=>{record(auto);toggle(!auto)}}/> Auto-advance</label>
- </nav>
- <section>{bars.map((bar,b)=><article key={b} className={m===b?'selected':''}>
+
+ <section>{bars.map((bar,b)=><article key={b} className={m===b?'selected':''}
+   aria-label={`Measure ${b+1}`} aria-current={m===b?'true':undefined}
+   onClick={e=>{
+     if(e.target.closest('button,input,textarea,label,nav'))return
+     move(b===m?[...pos]:[b,0,s])
+   }}>
  <button className="insertBar" title={`Add measure after ${b+1}`}
    aria-label={`Add measure after ${b+1}`}
    onKeyDown={e=>e.stopPropagation()} onClick={()=>add(b+1)}>
@@ -334,7 +341,7 @@ export default function Editor(){
    </svg>
  </button>
  <aside>#{String(b+1).padStart(2,'0')}
- <input ref={node=>{chordFields.current[b]=node}} onKeyDown={e=>navigateField(e,b,chordFields)}
+ <input ref={node=>{chordFields.current[b]=node}} onFocus={()=>selectField(b,b===m?c:0)} onKeyDown={e=>navigateField(e,b,chordFields)}
    aria-label={'Chord '+(b+1)} placeholder="+ Chord" value={bar.chord} onChange={e=>change(x=>x.bars[b].chord=e.target.value)}/>
  {[-1,1].map(d=><button key={d} disabled={!bars[b+d]} aria-label={d<0?'Move earlier':'Move later'} onClick={()=>change(x=>x.bars.splice(b+d,0,...x.bars.splice(b,1)),[b+d,0,0])}>{d<0?'←':'→'}</button>)}
  <button aria-label="Delete measure" disabled={bars.length===1} onClick={()=>change(x=>x.bars.splice(b,1),[Math.min(b,bars.length-2),0,0])}>×</button></aside>
@@ -351,7 +358,7 @@ export default function Editor(){
  {lyricsFor(bar).map((text,i)=>{
    const index=lyricOffsets[b]+i
    return <textarea key={i} className="lyrics" rows={1} placeholder="…" aria-label={`Lyrics for measure ${b+1}, note ${i+1}`}
-     ref={node=>{lyricFields.current[index]=node}} onKeyDown={e=>navigateField(e,index,lyricFields)}
+     ref={node=>{lyricFields.current[index]=node}} onFocus={()=>selectField(b,i)} onKeyDown={e=>navigateField(e,index,lyricFields)}
      value={text} onChange={e=>change(x=>{
        const target=x.bars[b]
        target.lyrics=lyricsFor(target)
@@ -359,6 +366,16 @@ export default function Editor(){
      })}/>
  })}
  </div></div>
+ {m===b&&<nav className="measureTools" aria-label={`Measure ${b+1} tools`}>
+ <button disabled={!past.current.length} onClick={()=>history(past,future)}>↶ Undo</button>
+ <button disabled={!future.current.length} onClick={()=>history(future,past)}>↷ Redo</button>
+ <button onClick={()=>column('insert')}>Insert column</button>
+ <button disabled={c===0||c>=cols.length} title="Start a new measure at the selected column"
+   onKeyDown={e=>e.stopPropagation()}
+   onClick={()=>change(x=>splitMeasure(x.bars,m,c),[m+1,0,s])}>Split measure</button>
+ <button disabled={c===cols.length} onClick={()=>column('remove')}>Delete column</button>
+ <label><input type="checkbox" checked={auto} onChange={()=>{record(auto);toggle(!auto)}}/> Auto-advance</label>
+ </nav>}
  </article>)}</section>
  <footer>Click a string to edit　 ·　 0–24 fret　 ·　 X mute　 ·　 Arrows move　 ·　 Delete clears one fret　 ·　 Enter adds a measure</footer>
  </fieldset></main>

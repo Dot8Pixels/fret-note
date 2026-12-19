@@ -29,6 +29,34 @@ const candidates=profiles.flatMap((profile,minor)=>{
       weights:weights.map((_,i)=>weights[(i-root+12)%12])}
   })
 })
+const chordIntervals={
+  '':[0,4,7],maj:[0,4,7],m:[0,3,7],min:[0,3,7],
+  '7':[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],
+  dim:[0,3,6],sus2:[0,2,7],sus4:[0,5,7]
+}
+function parseChord(text){
+  const match=text?.trim().replaceAll('♯','#').replaceAll('♭','b')
+    .match(/^([A-Ga-g])([#b]?)(maj7|maj|min|m7|m|7|dim|sus2|sus4)?(?:\/[A-Ga-g][#b]?)?$/)
+  if(!match)return null
+  const root=(names.indexOf(match[1].toUpperCase())+12+(match[2]==='#'?1:match[2]?-1:0))%12
+  const intervals=chordIntervals[match[3]??'']
+  return {root,third:intervals[1],tones:intervals.map(n=>(root+n)%12)}
+}
+function chordEvidence(chords,major){
+  const scale=[0,2,4,5,7,9,11].map(n=>(major+n)%12)
+  let count=0,fit=0,resolution=0
+  chords.forEach((chord,i)=>{
+    if(!chord)return
+    count++
+    if(chord.tones.every(n=>scale.includes(n)))fit++
+    const prev=chords[i-1]
+    if(prev?.third!==4||prev.root!==(chord.root+7)%12)return
+    if((chord.root===major&&chord.third===4)||
+       (chord.root===scale[5]&&chord.third===3&&chord.tones.includes(scale[2])))resolution++
+  })
+  // Keep isolated annotations from swamping a short melody.
+  return count<2?0:0.24*(fit/count-0.5)+0.1*Math.min(1,4*resolution/count)
+}
 export function detectKey(bars,tuning){
   const offsets=tuning.map(open=>pitches.indexOf(open))
   const counts=Array(12).fill(0)
@@ -39,8 +67,10 @@ export function detectKey(bars,tuning){
   }
   if(counts.filter(Boolean).length<3)return null
   const notes=normalize(counts)
+  const chords=bars.map(bar=>parseChord(bar.chord))
+  const evidence=names.map((_,major)=>chordEvidence(chords,major))
   const ranked=candidates.map(key=>({
-    key,score:key.weights.reduce((sum,w,i)=>sum+w*notes[i],0)
+    key,score:key.weights.reduce((sum,w,i)=>sum+w*notes[i],0)+evidence[key.major]
   })).sort((a,b)=>b.score-a.score)
   // Relative keys agree on the signature, so compare against a different pair.
   const best=ranked[0]
