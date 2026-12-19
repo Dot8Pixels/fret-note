@@ -14,6 +14,10 @@ export default function Editor(){
  const [song,set]=useState(newSong), [pos,move]=useState([0,0,0])
  const [status,report]=useState('New song'), [auto,toggle]=useState(true)
  const [busy,saving]=useState(true)
+ const [autosave,setAutosave]=useState(false)
+ const [writing,setWriting]=useState(false)
+ const [libraryOpen,setLibraryOpen]=useState(false)
+ const locked=busy||writing
  const past=useRef([]), future=useRef([]), pending=useRef(null), active=useRef(null)
  const [m,c,s]=pos
 
@@ -59,6 +63,11 @@ export default function Editor(){
    return ()=>window.removeEventListener('beforeunload',warn)
  },[dirty])
  const [question,ask]=useState(null)
+ useEffect(()=>{
+   if(!autosave||!dirty||locked||question||libraryOpen||!song.title.trim())return
+   const timer=setTimeout(()=>save(false,true),1500)
+   return ()=>clearTimeout(timer)
+ },[autosave,dirty,locked,question,libraryOpen,song,id])
  const modal=useRef(null)
  useEffect(()=>{
    if(!question)return
@@ -102,7 +111,7 @@ export default function Editor(){
    try{
      const data=await request()
      if(!Array.isArray(data))throw Error()
-     list(data);dialog.current.showModal()
+     list(data);dialog.current.showModal();setLibraryOpen(true)
    }catch(error){await failure('Cannot load library',error)}
    finally{saving(false)}
  }
@@ -122,7 +131,7 @@ export default function Editor(){
    try{
      await request(row.id,{method:'DELETE'})
      list(rows.filter(r=>r.id!==row.id))
-     if(row.id===id){rememberLast(null);identify(null);remember(null);report('Unsaved changes')}
+     if(row.id===id){setAutosave(false);rememberLast(null);identify(null);remember(null);report('Unsaved changes')}
    }catch(error){await failure('Cannot delete song',error)}
    finally{saving(false)}
  }
@@ -157,17 +166,26 @@ export default function Editor(){
    set(back);move([...where]);pending.current=null;report(back===baseline?(id?'Saved':'New song'):'Unsaved changes')
  }
 
- async function save(copy=false){
-   if(busy)return
+ async function save(copy=false,background=false){
+   if(locked)return
    const title=copy?await requestChoice('Save a copy','Save copy',song.title+' copy'):song.title
    if(title===null)return
    if(!title.trim())return failure('Title required',{detail:'Enter a song title before saving.'})
    const data={...song,tuning,title:title.trim()}
-   pending.current=null
-   saving(true);report('Saving…')
+   if(background)setWriting(true)
+   else {pending.current=null;saving(true)}
+   report('Saving…')
    try{
      const result=await request(copy?null:id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
      if(!result.id)throw Error()
+     if(background){
+       // Keep newer edits in the editor and schedule another save if needed.
+       rememberLast(result.id)
+       identify(result.id)
+       remember(song)
+       report(previous=>previous==='Saving…'?'Auto-saved':previous)
+       return
+     }
      // Carry a Save As name through adjacent edits until an actual title edit.
      for(const stack of [past.current,future.current]){
        for(let i=stack.length-1;i>=0;i--){
@@ -179,8 +197,10 @@ export default function Editor(){
      }
      rememberLast(result.id)
      identify(result.id);set(data);remember(data);report('Saved')
-   }catch(error){await failure(copy?'Cannot save copy':'Save failed',error)}
-   finally{saving(false)}
+   }catch(error){
+     setAutosave(false)
+     await failure(background?'Auto-save failed. Auto-save is off.':copy?'Cannot save copy':'Save failed',error)
+   }finally{if(background)setWriting(false);else saving(false)}
  }
  function add(index=m+1){change(x=>insertMeasure(x.bars,index),[index,0,s])}
  function column(action){
@@ -230,11 +250,12 @@ export default function Editor(){
  }
  return <main onPointerDown={()=>pending.current=null}>
  <header><strong>♫　Pluck</strong><span>FINGERSTYLE EDITOR</span><small role="status">{status}</small>
- <button disabled={busy} onClick={async()=>{if(await discard())replaceSong(newSong(),null)}}>New song</button>
- <button disabled={busy} onClick={library}>Open song</button>
- <button disabled={busy} onClick={()=>save(true)}>Save as</button>
- <button className="primary" disabled={busy} onClick={()=>save()}>Save song</button></header>
- <dialog ref={dialog} aria-label="Song library">
+ <button disabled={locked} onClick={async()=>{if(await discard())replaceSong(newSong(),null)}}>New song</button>
+ <button disabled={locked} onClick={library}>Open song</button>
+ <button disabled={locked} onClick={()=>save(true)}>Save as</button>
+ <label className="autosave" title="Save after 1.5 seconds without edits"><input type="checkbox" disabled={busy} checked={autosave} onChange={e=>setAutosave(e.target.checked)}/> Auto-save</label>
+ <button className="primary" disabled={locked} onClick={()=>save()}>Save song</button></header>
+ <dialog ref={dialog} aria-label="Song library" onClose={()=>setLibraryOpen(false)}>
  <nav><strong>Song library</strong><button disabled={busy} onClick={()=>dialog.current.close()}>Close</button></nav>
  {!rows.length&&<p>No saved songs yet.</p>}
  {rows.map(row=><div className="entry" key={row.id}>

@@ -1,3 +1,4 @@
+.autosave{margin:0;font-size:14px;white-space:nowrap}
 .songHeading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .songHeading .title{flex:1;min-width:150px}
 .songHeading output{background:#e0eee7;color:#176555;font-weight:600;padding:7px 12px;border-radius:8px;white-space:nowrap}
