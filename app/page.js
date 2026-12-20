@@ -1,5 +1,6 @@
 'use client'
 import Metronome from './Metronome'
+import {historyShortcut,step} from './history.mjs'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {newSong,insertMeasure,splitMeasure,editBar,lyricsFor,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
 
@@ -51,10 +52,11 @@ export default function Editor(){
  },[])
  useEffect(()=>{
    function shortcut(e){
-     if(busy||question||dialog.current?.open||e.isComposing||e.altKey||e.target.closest?.('.metronome'))return
-     if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return
+     if(busy||question||dialog.current?.open)return
+     const action=historyShortcut(e)
+     if(!action)return
      e.preventDefault()
-     if(e.shiftKey)history(future,past)
+     if(action==='redo')history(future,past)
      else history(past,future)
    }
    window.addEventListener('keydown',shortcut,true)
@@ -140,6 +142,7 @@ export default function Editor(){
    finally{saving(false)}
  }
  const fieldPosition=useRef(null)
+ const restoreField=useRef(null)
  function selectField(bar,column){
    const next=[bar,column,s]
    fieldPosition.current=next
@@ -148,6 +151,18 @@ export default function Editor(){
  }
  useEffect(()=>{
    if(fieldPosition.current===pos)return
+   const field=restoreField.current
+   restoreField.current=null
+   if(field){
+     const target=document.querySelector(`[data-edit="${field}"]`)
+     if(target){
+       const details=target.closest('details')
+       if(details)details.open=true
+       target.focus({preventScroll:true})
+       target.scrollIntoView({block:'nearest',inline:'nearest'})
+       return
+     }
+   }
    active.current?.focus({preventScroll:true})
    active.current?.scrollIntoView({block:'nearest',inline:'nearest'})
  },[pos])
@@ -162,25 +177,25 @@ export default function Editor(){
    future.current=[]
    pending.current=null
  }
- function change(fn,next,merge=false){
+ function change(fn,next,{merge=false,before=pos,after=next??before,field}={}){
    const copy=structuredClone(song)
    fn(copy)
-   if(!merge)record([song,pos])
+   if(!merge)record([song,before,after,field])
    set(copy);report('Unsaved changes')
    pending.current=null
    if(next)move(next)
  }
  function history({current:from},{current:to}){
-   if(!from.length)return
+   const result=step(from,to,song,auto)
+   if(!result)return
    pending.current=null
-   if(typeof from.at(-1)==='boolean'){
-     to.push(auto)
-     toggle(from.pop())
+   if('auto' in result){
+     toggle(result.auto)
      return
    }
-   to.push([song,pos])
-   const [back,where]=from.pop()
-   set(back);move([...where]);pending.current=null;report(back===baseline?(id?'Saved':'New song'):'Unsaved changes')
+   restoreField.current=result.field
+   set(result.song);move(result.position)
+   report(result.song===baseline?(id?'Saved':'New song'):'Unsaved changes')
  }
 
  async function save(copy=false,background=false){
@@ -219,7 +234,7 @@ export default function Editor(){
      await failure(background?'Auto-save failed. Auto-save is off.':copy?'Cannot save copy':'Save failed',error)
    }finally{if(background)setWriting(false);else saving(false)}
  }
- function add(index=m+1){change(x=>insertMeasure(x.bars,index),[index,0,s])}
+ function add(index=m+1){change(x=>insertMeasure(x.bars,index),[index,0,s],{before:index===m+1?pos:[index-1,0,s]})}
  function column(action){
    change(x=>editBar(x.bars[m],c,s,action),[m,Math.max(0,Math.min(c,cols.length-(action==='remove'?2:0))),s])
  }
@@ -249,7 +264,7 @@ export default function Editor(){
      const i=c-(k==='Backspace'?1:0)
      if(i>=0&&i<cols.length){
        if(cols[i][s]===null)move([m,i,s])
-       else change(x=>editBar(x.bars[m],i,s,null),[m,i,s])
+       else change(x=>editBar(x.bars[m],i,s,null),[m,i,s],{before:[m,i,s]})
      }
      return
    }
@@ -262,7 +277,7 @@ export default function Editor(){
    const pair=p&&Date.now()-p.time<500&&Number(p.key+k)<=24
    const i=pair?p.index:c
    const value=pair?Number(p.key+k):k.toLowerCase()==='x'?'x':Number(k)
-   change(x=>editBar(x.bars[m],i,s,value),[m,i+Number(auto),s],pair)
+   change(x=>editBar(x.bars[m],i,s,value),[m,i+Number(auto),s],{merge:pair,after:[m,i,s]})
    if(!pair&&/^[12]$/.test(k))pending.current={time:Date.now(),key:k,index:i}
  }
  return <main onPointerDown={()=>pending.current=null}>
@@ -308,22 +323,22 @@ export default function Editor(){
  </nav></form></dialog>}
  <fieldset disabled={busy} onKeyDown={key}>
  <div className="songHeading">
- <input className="title" aria-label="Song title" value={song.title} placeholder="Song title" onChange={e=>change(x=>x.title=e.target.value)}/>
+ <input data-edit="title" className="title" aria-label="Song title" value={song.title} placeholder="Song title" onChange={e=>change(x=>x.title=e.target.value,null,{field:"title"})}/>
  <output title="Estimated from notes, chords and chord progressions. A dash means the key signature is uncertain.">Key: {estimated?.label.replaceAll('#','♯').replaceAll('b','♭')??'—'}</output>
  </div>
- <input aria-label="Artist" value={song.artist||''} placeholder="Artist" onChange={e=>change(x=>x.artist=e.target.value)}/>
+ <input data-edit="artist" aria-label="Artist" value={song.artist||''} placeholder="Artist" onChange={e=>change(x=>x.artist=e.target.value,null,{field:"artist"})}/>
  <details className="tuning">
  <summary>Open strings · {tuning.map(open=>displayNote(open,0)).join(' · ')}</summary>
  <div>
  {tuning.map((open,r)=><label key={r}>String {r+1}
- <select value={open} onChange={e=>change(x=>{
+ <select data-edit={"tuning"+r} value={open} onChange={e=>change(x=>{
    x.tuning=[...tuning]
    x.tuning[r]=e.target.value
- })}>
+ },null,{field:"tuning"+r})}>
  {pitches.map(p=><option key={p} value={p}>{displayNote(p,0)}</option>)}
  </select></label>)}
  <button disabled={tuning.every((n,i)=>n===standard[i])}
-   onClick={()=>change(x=>x.tuning=[...standard])}>Reset to standard</button>
+   onClick={()=>change(x=>x.tuning=[...standard],null,{field:"tuning0"})}>Reset to standard</button>
  </div>
  </details>
 
@@ -341,10 +356,10 @@ export default function Editor(){
    </svg>
  </button>
  <aside>#{String(b+1).padStart(2,'0')}
- <input ref={node=>{chordFields.current[b]=node}} onFocus={()=>selectField(b,b===m?c:0)} onKeyDown={e=>navigateField(e,b,chordFields)}
-   aria-label={'Chord '+(b+1)} placeholder="+ Chord" value={bar.chord} onChange={e=>change(x=>x.bars[b].chord=e.target.value)}/>
- {[-1,1].map(d=><button key={d} disabled={!bars[b+d]} aria-label={d<0?'Move earlier':'Move later'} onClick={()=>change(x=>x.bars.splice(b+d,0,...x.bars.splice(b,1)),[b+d,0,0])}>{d<0?'←':'→'}</button>)}
- <button aria-label="Delete measure" disabled={bars.length===1} onClick={()=>change(x=>x.bars.splice(b,1),[Math.min(b,bars.length-2),0,0])}>×</button></aside>
+ <input data-edit={"chord"+b} ref={node=>{chordFields.current[b]=node}} onFocus={()=>selectField(b,b===m?c:0)} onKeyDown={e=>navigateField(e,b,chordFields)}
+   aria-label={'Chord '+(b+1)} placeholder="+ Chord" value={bar.chord} onChange={e=>change(x=>x.bars[b].chord=e.target.value,null,{field:"chord"+b})}/>
+ {[-1,1].map(d=><button key={d} disabled={!bars[b+d]} aria-label={d<0?'Move earlier':'Move later'} onClick={()=>change(x=>x.bars.splice(b+d,0,...x.bars.splice(b,1)),[b+d,0,0],{before:[b,0,0]})}>{d<0?'←':'→'}</button>)}
+ <button aria-label="Delete measure" disabled={bars.length===1} onClick={()=>change(x=>x.bars.splice(b,1),[Math.min(b,bars.length-2),0,0],{before:[b,0,0]})}>×</button></aside>
  <div className="scroll"><div className="staff" style={{gridTemplateColumns:`34px repeat(${bar.cols.length}, minmax(56px,1fr)) 36px`}}>
  {tuning.map((name,r)=><div className="line" key={r}><b>{displayNote(name,0)}</b>
  {[...bar.cols,null].map((col,i)=>{
@@ -357,18 +372,18 @@ export default function Editor(){
  <b aria-label="Lyrics">♪</b>
  {lyricsFor(bar).map((text,i)=>{
    const index=lyricOffsets[b]+i
-   return <textarea key={i} className="lyrics" rows={1} placeholder="…" aria-label={`Lyrics for measure ${b+1}, note ${i+1}`}
+   return <textarea data-edit={"lyrics"+index} key={i} className="lyrics" rows={1} placeholder="…" aria-label={`Lyrics for measure ${b+1}, note ${i+1}`}
      ref={node=>{lyricFields.current[index]=node}} onFocus={()=>selectField(b,i)} onKeyDown={e=>navigateField(e,index,lyricFields)}
      value={text} onChange={e=>change(x=>{
        const target=x.bars[b]
        target.lyrics=lyricsFor(target)
        target.lyrics[i]=e.target.value
-     })}/>
+     },null,{field:"lyrics"+index})}/>
  })}
  </div></div>
  {m===b&&<nav className="measureTools" aria-label={`Measure ${b+1} tools`}>
- <button disabled={!past.current.length} onClick={()=>history(past,future)}>↶ Undo</button>
- <button disabled={!future.current.length} onClick={()=>history(future,past)}>↷ Redo</button>
+ <button disabled={!past.current.length} title="Undo (Ctrl+Z)" onClick={()=>history(past,future)}>↶ Undo</button>
+ <button disabled={!future.current.length} title="Redo (Ctrl+Y or Ctrl+Shift+Z)" onClick={()=>history(future,past)}>↷ Redo</button>
  <button onClick={()=>column('insert')}>Insert column</button>
  <button disabled={c===0||c>=cols.length} title="Start a new measure at the selected column"
    onKeyDown={e=>e.stopPropagation()}
