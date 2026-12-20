@@ -14,7 +14,7 @@
 body{margin:0;background:#f6f5ef;color:#193c38;font:15px system-ui}
 main{max-width:1100px;margin:auto;padding:0 4%}
 header,aside,nav{display:flex;align-items:center;gap:10px}
-header{height:78px;border-bottom:1px solid #d7dcd5;margin-bottom:34px}
+header{border-bottom:1px solid #d7dcd5;margin-bottom:26px;flex-wrap:wrap;min-height:82px;padding:14px 0}
 strong{font: bold 26px Georgia}
 span{letter-spacing:2px;font-size:10px}
 small,label{margin-left:auto}
@@ -47,7 +47,36 @@ em:empty{padding:0}
 footer{font-size:13px;color:#526763;padding:25px 0;line-height:2}
 @media(max-width:650px){span{display:none}.title{font-size:30px}label{margin:0}.line button{min-width:30px}}
 
-header{flex-wrap:wrap;height:auto;min-height:78px;padding:12px 0}
+.identity,.preferences,.fileActions,.fileActions>button,.autosave{display:flex;align-items:center}
+.identity{gap:10px;flex:1}
+.identity strong{letter-spacing:-1px;line-height:1}
+.brandMark{background:#176555;color:white;display:grid;place-items:center;border-radius:12px;width:40px;height:40px;font:24px Georgia}
+.identity small{display:block;font-size:12px;color:#526763;margin:3px 0 0;overflow-wrap:anywhere}
+.identity .dirty{color:#955310}
+.preferences{gap:14px;padding-right:14px;border-right:1px solid #ced8d1}
+.autosave{gap:6px;cursor:pointer;font-size:13px}
+.autosave input{appearance:none;cursor:pointer;background:#899993;border-radius:20px;width:32px;height:18px;margin:0;padding:3px}
+.autosave input:before{content:'';display:block;width:12px;height:12px;border-radius:50%;background:white}
+.autosave input:checked{background:#176555}
+.autosave input:checked:before{transform:translateX(14px)}
+.fileActions{gap:6px}
+.fileActions>button{justify-content:center;gap:6px;white-space:nowrap;height:38px;padding:0 11px}
+.fileActions>button>svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.fileActions>button.primary:hover{background:#104c40}
+@media(max-width:950px){
+ .preferences{border:0;padding:0}
+ .fileActions{width:100%}
+ .fileActions>button{flex:1}
+}
+@media(max-width:570px){
+ .fileActions{display:grid;grid-template-columns:repeat(6,1fr)}
+ .fileActions>button{grid-column:span 2;padding:0 4px;font-size:13px;gap:4px}
+ .fileActions>button:nth-last-child(-n+2){grid-column:span 3}
+ .identity strong{font-size:22px}
+ .preferences{gap:8px}
+ .brandMark{display:none}
+}
+@media(max-width:400px){.fileActions>button>svg{display:none}}
 dialog{width:min(540px,94vw);border:none;border-radius:16px;padding:24px;color:inherit}
 dialog::backdrop{background:#102c2866}
 dialog nav,.entry{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px;gap:12px}
@@ -98,3 +127,15 @@ article:not(.selected):hover{border-color:#8eb9ad}
 .metronome .rhythm label{display:grid;gap:5px;margin:0;font-size:13px}
 .rhythm select{padding:7px;color:inherit;background:white;border:1px solid #cad6cd;border-radius:6px}
 .metronome p{font-size:13px;margin-bottom:0}
+
+dialog.pdfExport{width:min(950px,96vw);max-height:94vh}
+.pdfGrid{display:grid;grid-template-columns:210px minmax(0,1fr);gap:22px}
+.pdfGrid fieldset{display:grid;align-content:start;gap:11px;font-size:14px}
+.pdfGrid label{margin:0;font-weight:500}
+.pdfGrid select,.pdfGrid input[type=range]{display:block;width:100%;margin:4px 0 0;padding:0}
+.pdfGrid select{background:white;border:1px solid #cdd9d6;border-radius:6px;padding:6px;color:inherit}
+.pdfGrid [role=alert]{color:#98281a}
+.paperPreview{background:#e5ebe7;border-radius:10px;padding:14px;text-align:center}
+.paperPreview div{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:12px;font-size:13px}
+.paperPreview canvas{max-width:100%;max-height:70vh;box-shadow:0 2px 10px #1233}
+@media(max-width:700px){.pdfGrid{grid-template-columns:1fr}.pdfGrid fieldset{grid-template-columns:1fr 1fr}.paperPreview div{gap:4px}}

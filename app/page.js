@@ -1,5 +1,6 @@
 'use client'
 import Metronome from './Metronome'
+import PdfExport from './PdfExport'
 import {historyShortcut,step} from './history.mjs'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {newSong,insertMeasure,splitMeasure,editBar,noteTabTarget,lyricsFor,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
@@ -52,7 +53,7 @@ export default function Editor(){
  },[])
  useEffect(()=>{
    function shortcut(e){
-     if(busy||question||dialog.current?.open)return
+     if(busy||question||dialog.current?.open||e.target.closest?.('.pdfExport'))return
      const action=historyShortcut(e)
      if(!action)return
      e.preventDefault()
@@ -288,19 +289,30 @@ export default function Editor(){
    if(!pair&&/^[12]$/.test(k))pending.current={time:Date.now(),key:k,index:i}
  }
  return <main onPointerDown={()=>pending.current=null}>
- <header><strong>♫　FretNote</strong>
+ <header>
+ <div className="identity">
+ <div className="brandMark" aria-hidden="true">♫</div>
+ <div><strong>FretNote</strong><small role="status" className={dirty?'dirty':''}>{status}</small></div>
+ </div>
+ <div className="preferences">
+ <label className="autosave" title="Save after 1.5 seconds without edits"><input type="checkbox" role="switch" disabled={busy} checked={autosave} onChange={e=>setAutosave(e.target.checked)}/> Auto-save</label>
  <button className="metroToggle" aria-controls="metro-panel" aria-expanded={!hideMetro}
    aria-label={metroLabel} title={metroLabel} onClick={()=>setHideMetro(hidden=>!hidden)}>
    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
      <path d="M14 5.5 13.4 3h-4L4 21h15l-2.4-8M6 17h11M11 17l9-13M15 8l3 2"/>
    </svg>
  </button>
- <span>FINGERSTYLE EDITOR</span><small role="status">{status}</small>
- <button disabled={locked} onClick={async()=>{if(await discard())replaceSong(newSong(),null)}}>New song</button>
- <button disabled={locked} onClick={library}>Open song</button>
+ </div>
+ <div className="fileActions" role="group" aria-label="Song actions">
+ <button disabled={locked} title="New song" onClick={async()=>{if(await discard())replaceSong(newSong(),null)}}>
+ <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg>New</button>
+ <button disabled={locked} title="Open song" onClick={library}>
+ <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 16V4h6l2 2h7v3M2 16l2-7h15l-2 7Z"/></svg>Open</button>
+ <PdfExport song={song} disabled={busy}/>
  <button disabled={locked} onClick={()=>save(true)}>Save as</button>
- <label className="autosave" title="Save after 1.5 seconds without edits"><input type="checkbox" disabled={busy} checked={autosave} onChange={e=>setAutosave(e.target.checked)}/> Auto-save</label>
- <button className="primary" disabled={locked} onClick={()=>save()}>Save song</button></header>
+ <button className="primary" title="Save song (Ctrl+S)" disabled={locked} onClick={()=>save()}>
+ <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6"/></svg>Save</button>
+ </div></header>
  <div id="metro-panel" hidden={hideMetro}><Metronome/></div>
  <dialog ref={dialog} aria-label="Song library" onClose={()=>setLibraryOpen(false)}>
  <nav><strong>Song library</strong><button disabled={busy} onClick={()=>dialog.current.close()}>Close</button></nav>
