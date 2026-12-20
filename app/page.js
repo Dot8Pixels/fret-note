@@ -132,7 +132,7 @@ export default function Editor(){
    finally{saving(false)}
  }
  async function remove(row){
-   if(!await requestChoice('Permanently delete “'+row.title+'” ('+row.id+')?','Delete'))return
+   if(!await requestChoice('Permanently delete “'+row.title+'” ('+row.filename+')?','Delete'))return
    saving(true)
    try{
      await request(row.id,{method:'DELETE'})
@@ -306,8 +306,8 @@ export default function Editor(){
  <nav><strong>Song library</strong><button disabled={busy} onClick={()=>dialog.current.close()}>Close</button></nav>
  {!rows.length&&<p>No saved songs yet.</p>}
  {rows.map(row=><div className="entry" key={row.id}>
- <button disabled={busy} onClick={()=>openSong(row.id)}>{row.title}{row.id===id?' ? Current':''}
- <small>{row.artist||'Unknown artist'} ? {row.count} {row.count===1?'measure':'measures'} ? {row.id==='legacy'?'song':row.id}.json</small></button>
+ <button disabled={busy} onClick={()=>openSong(row.id)}>{row.title}{row.id===id?' · Current':''}
+ <small>{row.artist||'Unknown artist'} · {row.count} {row.count===1?'measure':'measures'} · {row.filename}</small></button>
  <button disabled={busy} onClick={()=>remove(row)}>Delete</button></div>)}
  </dialog>
  {question&&<dialog ref={modal} aria-labelledby="question" onCancel={e=>{e.preventDefault();finish(null)}}>
