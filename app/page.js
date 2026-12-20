@@ -2,7 +2,7 @@
 import Metronome from './Metronome'
 import {historyShortcut,step} from './history.mjs'
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {newSong,insertMeasure,splitMeasure,editBar,lyricsFor,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
+import {newSong,insertMeasure,splitMeasure,editBar,noteTabTarget,lyricsFor,standard,pitches,tuningFor,noteName,detectKey} from './editor.mjs'
 
 const lastSongKey='pluck.lastSong'
 function rememberLast(key){
@@ -253,6 +253,13 @@ export default function Editor(){
      if(k!=='Delete')return
    }
    if(e.target.matches('input,textarea')||e.target.closest('.tuning,.measureTools'))return
+   if(k==='Tab'&&!e.shiftKey&&!e.altKey&&e.target===active.current){
+     e.preventDefault()
+     pending.current=null
+     const {position,append}=noteTabTarget(bars,pos)
+     if(!append)return move(position)
+     return change(x=>editBar(x.bars[m],position[1],s,'insert'),position)
+   }
    if(!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Insert|Backspace|Delete|[0-9xX ])$/.test(k))return
    e.preventDefault()
    const p=pending.current

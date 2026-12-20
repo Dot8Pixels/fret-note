@@ -1,3 +1,17 @@
+import {noteTabTarget} from './editor.mjs'
+test('Tab appends only at the final column or its auto-advance placeholder',()=>{
+ const bars=[measure(),measure()]
+ for(const c of [0,2,3,4])for(let s=0;s<6;s++){
+   assert.deepEqual(noteTabTarget(bars,[0,c,s]),{position:[1,0,s],append:false})
+ }
+ assert.deepEqual(noteTabTarget(bars,[1,2,2]),{position:[1,3,2],append:false})
+ for(const c of [3,4])assert.deepEqual(noteTabTarget(bars,[1,c,2]),{position:[1,4,2],append:true})
+ bars[1].lyrics=['a','b','c','d']
+ editBar(bars[1],4,2,'insert')
+ assert.equal(bars.length,2)
+ assert.deepEqual(bars[1].cols[4],blank())
+ assert.equal(bars[1].lyrics[4],'')
+})
 import {detectKey} from './editor.mjs'
 test('chord tones and resolutions distinguish otherwise ambiguous notes',()=>{
  const tuning=['C4',...standard.slice(1)]

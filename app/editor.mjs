@@ -88,6 +88,11 @@ export function lyricsFor(bar){
   const values=Array.isArray(bar.lyrics)?bar.lyrics:[bar.lyrics]
   return bar.cols.map((_,i)=>values[i]??'')
 }
+export function noteTabTarget(bars,[m,c,s]){
+  if(m<bars.length-1)return {position:[m+1,0,s],append:false}
+  const end=bars[m].cols.length
+  return {position:[m,Math.min(c+1,end),s],append:c>=end-1}
+}
 export function editBar(bar,index,string,value){
   const lyrics=lyricsFor(bar)
   if(value==='insert')lyrics.splice(index,0,'')
