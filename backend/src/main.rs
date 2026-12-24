@@ -231,7 +231,12 @@ async fn remove(Query(q): Params) -> Result<StatusCode, StatusCode> {
 #[tokio::main]
 async fn main() {
     fs::create_dir_all(DIR).unwrap();
-    let app = Router::new().route("/api/song", get(load).put(save).delete(remove));
+    let app = Router::new()
+        .route(
+            "/api/health",
+            get(|| async { Json(json!({"service": "fretnote-api"})) }),
+        )
+        .route("/api/song", get(load).put(save).delete(remove));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:4100")
         .await
         .unwrap();
