@@ -30,9 +30,10 @@ async function ready(endpoint) {
     if (error.cause?.code === 'ECONNREFUSED') return false
     throw error
   }
-  const valid = response.ok && (endpoint === api
+  if (!response.ok) throw Error('HTTP ' + response.status + ' at ' + endpoint + '. Check the server logs above.')
+  const valid = (endpoint === api
     ? Array.isArray(await response.json())
-    : (await response.text()).includes('FINGERSTYLE EDITOR'))
+    : (await response.text()).includes('data-app="fretnote"'))
   if (!valid) throw Error('Unexpected response at ' + endpoint + '. Check for a port conflict.')
   return true
 }
@@ -40,7 +41,8 @@ async function ready(endpoint) {
 async function ensure(name, endpoint, command, args) {
   if (await ready(endpoint)) return console.log(name + ' already running.')
   console.log('Starting ' + name + '...')
-  const child = spawn(command, args, {stdio:'inherit'})
+  const env = command === 'cargo' ? { CARGO_INCREMENTAL: '0', ...process.env } : process.env
+  const child = spawn(command, args, {stdio:'inherit', env})
   children.push(child)
   child.on('error', error => { console.error(error.message); stop(1) })
   child.on('exit', () => {
